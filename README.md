@@ -4,15 +4,15 @@
 
 ## 安装
 
-下载 [patch/EasyTier-WebUI-v2.0.0.sh](patch/EasyTier-WebUI-v2.0.0.sh)，在 root 管理器终端或 adb root shell 执行：
+下载 [patch/EasyTier-WebUI-v2.1.0.sh](patch/EasyTier-WebUI-v2.1.0.sh)，在 root 管理器终端或 adb root shell 执行：
 
 ```sh
-su -c "sh /path/to/EasyTier-WebUI-v2.0.0.sh"
+su -c "sh /path/to/EasyTier-WebUI-v2.1.0.sh"
 ```
 
 脚本为自解压补丁包，会先备份已有 `webroot`，再安装到 `/data/adb/modules/easytier_magisk/webroot/` 并校验 SHA-256。安装后无需重启核心或设备，打开 root 管理器的 EasyTier_Magisk WebUI 按钮即可。
 
-## v2.0.0 功能
+## v2.1.0 功能
 
 - 深色自适应总览：网络名、主机名、运行状态与 PID、当前启动模式、虚拟 IPv4、NAT、在线节点数、模块/核心版本。
 - 节点表：主机名、虚拟 IPv4/CIDR、路由、延迟、丢包率、协议、NAT、版本。
@@ -23,13 +23,13 @@ su -c "sh /path/to/EasyTier-WebUI-v2.0.0.sh"
 - 运行日志：最近 100 行，渲染前遮盖令牌、密钥等敏感字段。
 - 每 3 秒自动刷新，页面隐藏暂停；使用 `ksu.exec(cmd, callbackName)` 异步 Root 桥。
 
+## v2.1.0 新增
+
+- 实时上传/下载速率、累计流量、canvas 双边曲线。
+- 路由表、代理、ACL/连接跟踪、连接器详情，连接器用户标识脱敏。
+- 刷新间隔、采样点、速率曲线/节点表显示开关，本机 localStorage 保存。
+- 日志复制按钮、关于区仓库链接。
+
 ## 限制
 
-当前 v2.0.0 已恢复模块控制与配置写入。相对 Android 面板 v2.4.0，APK 中的实时速率曲线、Pro 风格的 Node/Peer/Route/Proxy/ACL 详情页、配置导入导出文件选择、独立事件日志与导出、采样与显示开关、关于/在线更新尚未全部搬到 WebUI。
-
-## 验证
-
-- 备用 Redmi 的已安装 KsuWebUI 识别到 EasyTier_Magisk 并打开 WebUIActivity。
-- 总览实测显示运行中 PID 10806、Redmi-M2007J22C、192.168.100.6/24、FullCone、6 条节点记录、v2.6.4。
-- `node --check` 通过；`codec.js` 的 command_args / TOML 解析、编辑、序列化往返测试通过。
-- 手机已部署同一份四个静态文件；配置原文件未被测试修改。
+当前 v2.1.0 已恢复模块控制、配置图形写入、速率曲线、路由/代理/ACL/连接器详情、采样显示偏好与日志复制。相对 Android 面板 v2.4.0，尚缺完整 23 项显示开关、Pro 节点选择器全部子详情、配置导入导出文件选择与日志文件导出、应用级在线更新。

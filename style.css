@@ -71,6 +71,11 @@ td.ip{font-family:var(--mono);color:var(--accent2)}td.name{font-weight:650;color
 .check{display:flex;align-items:center;gap:8px;min-height:40px;padding:7px 10px;border:1px solid #17364d;border-radius:10px;background:#0a1929;color:#d3e6f7;font-size:12px;cursor:pointer}
 .check input{accent-color:var(--accent);width:17px;height:17px;margin:0}.control-line{display:flex;justify-content:space-between;gap:14px;align-items:center}.control-line strong{font-size:14px}.control-line p{margin:5px 0 0;color:var(--muted);font-size:12px}
 footer{display:flex;justify-content:space-between;gap:10px;color:var(--dim);font-size:11px;padding:16px 4px 0;flex-wrap:wrap}
+.traffic-card{padding:15px 16px;margin-bottom:16px}.traffic-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.rate-summary{font-size:15px;font-weight:650}.rate-legends{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted)}.legend b{font-family:var(--mono);margin-left:4px;color:var(--text)}.legend.up b{color:var(--warn)}.legend.down b{color:var(--accent2)}
+.chart-wrap{height:130px;margin-top:8px;border-radius:10px;background:#081624;border:1px solid #173047;overflow:hidden}.chart-wrap canvas{display:block;width:100%;height:100%}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.subtab{border:1px solid var(--line);background:#0a1929;color:var(--muted);border-radius:999px;padding:7px 14px;font-size:12px;font-weight:650;cursor:pointer}.subtab.active{color:var(--accent);border-color:#1c646c;background:#0d2d3b}
+.prefs-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:12px;color:var(--muted)}.prefs-row select{background:#081726;color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:7px 8px;margin-left:4px}
+.btn.link{text-decoration:none;display:inline-block}.wide-card{grid-column:1/-1}
 @media(max-width:700px){
   .app{padding:14px 11px 22px}.metrics{grid-template-columns:repeat(2,1fr)}.hero{padding:17px}.network-name{font-size:21px}.big{font-size:21px}.hero-ip{max-width:44%}.big{overflow-wrap:anywhere}.fields{grid-template-columns:1fr}.control-line{align-items:flex-start;flex-direction:column}
   .brand h1{font-size:19px}.details-grid{grid-template-columns:1fr}.detail:nth-last-child(-n+2){border-bottom:1px solid #173047}.detail:last-child{border-bottom:0}

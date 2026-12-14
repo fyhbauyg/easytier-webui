@@ -6,7 +6,10 @@
   const bridge = typeof ksu !== 'undefined' && typeof ksu.exec === 'function';
   let busy = false;
   let timer = null;
-  let latest = { node: null, peers: [], status: {} };
+  let latest = { node: null, peers: [], status: {}, routes: [], proxy: [], acl: null, connectors: [] };
+  let activeDetail = 'local';
+  const traffic = { last: null, history: [] };
+  const prefs = { interval: 3000, points: 120, traffic: true, table: true };
 
   let callbackSeq = 0;
   function run(cmd) {
@@ -241,6 +244,54 @@
     if (res.stdout.includes('ET_CTRL_OK')) { fb.textContent = msg; fb.className = 'feedback ok'; } else { fb.textContent = '操作失败：' + (res.stderr || '请检查 Root 权限'); fb.className = 'feedback error'; }
     setTimeout(refresh, 800); if (kind === 'restart') setTimeout(refresh, 7000);
   }
+  function formatRate(bytesPerSec) {
+    const units = ['B/s','KB/s','MB/s','GB/s']; let v = Math.max(0, bytesPerSec || 0), i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return (i === 0 ? Math.round(v) : v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)) + ' ' + units[i];
+  }
+  function renderTraffic(statsRaw) {
+    const stats = Array.isArray(statsRaw) ? statsRaw : [];
+    const get = name => { const item = stats.find(x => x && x.name === name); return item ? Number(item.value) || 0 : 0; };
+    const rx = get('traffic_bytes_self_rx'), tx = get('traffic_bytes_self_tx'), now = Date.now();
+    let down = 0, up = 0;
+    if (traffic.last && now > traffic.last.at) {
+      const secs = (now - traffic.last.at) / 1000;
+      down = Math.max(0, rx - traffic.last.rx) / secs; up = Math.max(0, tx - traffic.last.tx) / secs;
+    }
+    traffic.last = { rx, tx, at: now };
+    traffic.history.push({ down, up }); if (traffic.history.length > prefs.points) traffic.history.splice(0, traffic.history.length - prefs.points);
+    $('txRate').textContent = formatRate(up); $('rxRate').textContent = formatRate(down); $('rateSummary').textContent = '累计上传 ' + fmtBytes(tx) + ' · 累计下载 ' + fmtBytes(rx);
+    drawTraffic();
+  }
+  function fmtBytes(n) { const u = ['B','KB','MB','GB','TB']; let v = Number(n) || 0, i = 0; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return (i === 0 ? Math.round(v) : v.toFixed(2)) + ' ' + u[i]; }
+  function drawTraffic() {
+    const canvas = $('trafficChart'); if (!canvas || !canvas.clientWidth) return;
+    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#183249'; ctx.lineWidth = 1; for (let i = 1; i < 4; i++) { const y = h * i / 4; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    const data = traffic.history.slice(-prefs.points); if (data.length < 2) return;
+    const max = Math.max(1024, ...data.map(x => Math.max(x.up, x.down))) * 1.15;
+    const draw = (key, color) => { ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath(); data.forEach((p, i) => { const x = i * w / (data.length - 1), y = h - (p[key] / max) * (h - 10) - 4; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.stroke(); };
+    draw('down', '#38bdf8'); draw('up', '#fbbf24');
+  }
+  function genericTable(rows) {
+    if (!Array.isArray(rows) || !rows.length) return '<div class="empty">暂无数据</div>';
+    const preferred = ['hostname','ipv4','proxy_cidrs','next_hop_hostname','next_hop_lat','path_len','path_latency','version','url','status'];
+    const keys = []; preferred.forEach(k => { if (rows.some(r => r && typeof r === 'object' && k in r)) keys.push(k); }); rows.slice(0, 30).forEach(r => { if (r && typeof r === 'object' && !Array.isArray(r)) Object.keys(r).forEach(k => { if (!keys.includes(k) && typeof r[k] !== 'object') keys.push(k); }); });
+    if (!keys.length) return '<pre class="code-view">' + esc(JSON.stringify(rows, null, 2)) + '</pre>';
+    return '<table><thead><tr>' + keys.map(k => '<th>' + esc(k) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + keys.map(k => { let v = r && r[k]; if (v && typeof v === 'object') v = v.url || JSON.stringify(v); let text = dash(v); if (k === 'url') text = text.replace(/\/user\/[^/\s]+/g, '/user/••••••').replace(/etk_[A-Za-z0-9_-]+/g, 'etk_••••'); return '<td class="' + (k.includes('ipv4') || k === 'version' ? 'mono' : '') + '">' + esc(text) + '</td>'; }).join('') + '</tr>').join('') + '</tbody></table>';
+  }
+  function renderActiveDetail() {
+    const local = activeDetail === 'local', card = $('detailsGrid'), table = $('detailsTable');
+    card.classList.toggle('hidden', !local); table.classList.toggle('hidden', local);
+    const titles = { local:['本机详情','来自 easytier-cli node 的本机信息'], routes:['路由表','目的节点、下一跳、路径跳数与延迟'], proxy:['代理状态','easytier-cli proxy'], acl:['ACL 与连接跟踪','easytier-cli acl'], connectors:['连接器','url 中的用户标识已遮盖'] };
+    $('detailsTitle').textContent = titles[activeDetail][0]; $('detailsHint').textContent = titles[activeDetail][1];
+    if (local) { renderDetails(latest.node || {}, latest.status || {}, latest.peers || []); return; }
+    if (activeDetail === 'routes') table.innerHTML = genericTable(latest.routes);
+    else if (activeDetail === 'proxy') table.innerHTML = genericTable(latest.proxy);
+    else if (activeDetail === 'connectors') table.innerHTML = genericTable(latest.connectors);
+    else { const a = latest.acl || {}; table.innerHTML = '<div style="padding:13px"><div class="eyebrow">ACL 规则</div>' + genericTable(a.rules || []) + '<div class="eyebrow" style="margin-top:15px">连接跟踪</div>' + genericTable(a.conn_track || []) + '</div>'; }
+  }
   async function refresh() {
     if (busy) return;
     busy = true;
@@ -248,11 +299,11 @@
     try {
       if (!bridge) { $('bridgeError').classList.remove('hidden'); return; }
       const status = await readStatus();
-      const [nodeResult, peersResult, logsResult] = await Promise.all([run(CLI + ' -o json node 2>/dev/null'), run(CLI + ' -o json peer 2>/dev/null'), run('tail -n 100 ' + MODULE + '/log.log 2>/dev/null')]);
+      const [nodeResult, peersResult, logsResult, statsResult, routesResult, proxyResult, aclResult, connResult] = await Promise.all([run(CLI + ' -o json node 2>/dev/null'), run(CLI + ' -o json peer 2>/dev/null'), run('tail -n 100 ' + MODULE + '/log.log 2>/dev/null'), run(CLI + ' -o json stats 2>/dev/null'), run(CLI + ' -o json route 2>/dev/null'), run(CLI + ' -o json proxy 2>/dev/null'), run(CLI + ' -o json acl 2>/dev/null'), run(CLI + ' -o json connector list 2>/dev/null')]);
       const node = parseJson(nodeResult.stdout.trim(), {});
       let peers = parseJson(peersResult.stdout.trim(), []); if (!Array.isArray(peers)) peers = [];
-      latest = { node, peers, status };
-      renderStatus(status, node, peers); renderPeers(peers, node); renderDetails(node || {}, status, peers);
+      latest = { node, peers, status, routes: parseJson(routesResult.stdout.trim(), []), proxy: parseJson(proxyResult.stdout.trim(), []), acl: parseJson(aclResult.stdout.trim(), {}), connectors: parseJson(connResult.stdout.trim(), []) };
+      renderStatus(status, node, peers); renderPeers(peers, node); renderTraffic(parseJson(statsResult.stdout.trim(), [])); renderActiveDetail();
       const enabled = status.ENABLED !== '0';
       $('controlStateText').textContent = '当前：' + (enabled ? '已启用' : '已停用') + ' · 热点转发' + (status.HOTSPOT === '1' ? '已激活' : '已禁用');
       $('moduleToggleBtn').textContent = enabled ? '停用模块并断开网络' : '启用模块并恢复网络';
@@ -280,14 +331,39 @@
   $('moduleToggleBtn').addEventListener('click', () => moduleAction('toggle'));
   $('restartCoreBtn').addEventListener('click', () => moduleAction('restart'));
   $('hotspotToggleBtn').addEventListener('click', () => moduleAction('hotspot'));
+  document.querySelectorAll('.subtab').forEach(btn => btn.addEventListener('click', () => {
+    activeDetail = btn.dataset.detail;
+    document.querySelectorAll('.subtab').forEach(b => b.classList.toggle('active', b === btn));
+    renderActiveDetail();
+  }));
+  $('copyLogsBtn').addEventListener('click', async () => {
+    const text = $('logsView').textContent;
+    try { await navigator.clipboard.writeText(text); $('copyLogsBtn').textContent = '已复制'; }
+    catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); $('copyLogsBtn').textContent = '已复制'; }
+    setTimeout(() => $('copyLogsBtn').textContent = '复制日志', 1500);
+  });
+  function savePrefs() { try { localStorage.setItem('et_webui_prefs', JSON.stringify(prefs)); } catch (e) {} }
+  function applyPrefs() {
+    $('prefInterval').value = String(prefs.interval); $('prefPoints').value = String(prefs.points); $('prefTraffic').checked = prefs.traffic; $('prefTable').checked = prefs.table;
+    const tc = document.querySelector('.traffic-card'); if (tc) tc.classList.toggle('hidden', !prefs.traffic);
+    const nt = document.querySelector('#tab-nodes .table-wrap'); if (nt) nt.classList.toggle('hidden', !prefs.table);
+    if (traffic.history.length > prefs.points) traffic.history.splice(0, traffic.history.length - prefs.points);
+    drawTraffic(); savePrefs(); if (timer) { clearInterval(timer); timer = setInterval(refresh, prefs.interval); }
+  }
+  try { const saved = JSON.parse(localStorage.getItem('et_webui_prefs') || 'null'); if (saved && typeof saved === 'object') Object.assign(prefs, saved); } catch (e) {}
+  prefs.interval = [1000,2000,3000,5000,10000].includes(Number(prefs.interval)) ? Number(prefs.interval) : 3000;
+  prefs.points = [30,60,120,240].includes(Number(prefs.points)) ? Number(prefs.points) : 120;
+  ['interval','points'].forEach(k => $('pref' + (k === 'interval' ? 'Interval' : 'Points')).addEventListener('change', e => { prefs[k] = Number(e.target.value); applyPrefs(); }));
+  ['traffic','table'].forEach(k => $('pref' + (k === 'traffic' ? 'Traffic' : 'Table')).addEventListener('change', e => { prefs[k] = e.target.checked; applyPrefs(); }));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { clearInterval(timer); timer = null; }
-    else { refresh(); if (!timer) timer = setInterval(refresh, 3000); }
+    else { refresh(); if (!timer) timer = setInterval(refresh, prefs.interval); }
   });
   if (bridge) {
     try { if (ksu.fullScreen) ksu.fullScreen(true); } catch (e) {}
     refresh();
-    timer = setInterval(refresh, 3000);
+    timer = setInterval(refresh, prefs.interval);
+    applyPrefs();
   } else {
     $('bridgeError').classList.remove('hidden');
     $('statusPill').textContent = '未连接';

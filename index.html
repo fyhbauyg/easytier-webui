@@ -50,6 +50,14 @@
         <article class="card metric"><div class="eyebrow">模块版本</div><div id="moduleVersion" class="metric-value small-value">—</div><div id="coreVersion" class="metric-sub mono">—</div></article>
       </section>
 
+      <section class="card traffic-card">
+        <div class="traffic-head">
+          <div><div class="eyebrow">实时速率</div><div id="rateSummary" class="rate-summary">等待采样…</div></div>
+          <div class="rate-legends"><span class="legend up">↑ 上传 <b id="txRate">0 B/s</b></span><span class="legend down">↓ 下载 <b id="rxRate">0 B/s</b></span></div>
+        </div>
+        <div class="chart-wrap"><canvas id="trafficChart" aria-label="实时速率曲线"></canvas></div>
+      </section>
+
       <nav class="tabs" aria-label="功能页">
         <button class="tab active" type="button" data-tab="nodes">节点</button>
         <button class="tab" type="button" data-tab="details">本机</button>
@@ -69,8 +77,12 @@
       </section>
 
       <section id="tab-details" class="tab-panel">
-        <div class="section-head"><div><h2>本机详情</h2><p>来自 easytier-cli node 的只读信息</p></div></div>
+        <div class="subtabs">
+          <button class="subtab active" data-detail="local">本机</button><button class="subtab" data-detail="routes">路由</button><button class="subtab" data-detail="proxy">代理</button><button class="subtab" data-detail="acl">ACL</button><button class="subtab" data-detail="connectors">连接器</button>
+        </div>
+        <div class="section-head"><div><h2 id="detailsTitle">本机详情</h2><p id="detailsHint">来自 easytier-cli 的本机信息</p></div></div>
         <div id="detailsGrid" class="card details-grid"></div>
+        <div id="detailsTable" class="card table-wrap hidden"></div>
       </section>
 
       <section id="tab-config" class="tab-panel">
@@ -87,7 +99,7 @@
       </section>
 
       <section id="tab-logs" class="tab-panel">
-        <div class="section-head"><div><h2>模块运行日志</h2><p id="logsHint">末尾 100 行，令牌与密钥已遮盖</p></div></div>
+        <div class="section-head"><div><h2>模块运行日志</h2><p id="logsHint">末尾 100 行，令牌与密钥已遮盖</p></div><button id="copyLogsBtn" class="btn" type="button">复制日志</button></div>
         <pre id="logsView" class="card code-view logs">正在读取日志…</pre>
       </section>
 
@@ -97,6 +109,11 @@
           <div class="control-line"><div><strong>模块运行开关</strong><p id="controlStateText">—</p></div><div class="action-row"><button id="moduleToggleBtn" class="btn danger" type="button">停用模块并断开网络</button><button id="restartCoreBtn" class="btn" type="button">重启核心</button><button id="hotspotToggleBtn" class="btn" type="button">切换热点转发</button></div></div>
           <div id="controlFeedback" class="feedback">停用会写入 Magisk disable 标志，由模块 watchdog 停止核心；启用后自动重连。</div>
         </div>
+        <div class="card action-card">
+          <div class="control-line"><div><strong>采样与显示</strong><p>仅保存在本机 WebView，不修改 APK 设置</p></div></div>
+          <div class="prefs-row"><label>刷新间隔 <select id="prefInterval"><option value="1000">1 秒</option><option value="2000">2 秒</option><option value="3000" selected>3 秒</option><option value="5000">5 秒</option><option value="10000">10 秒</option></select></label><label>采样点 <select id="prefPoints"><option value="30">30</option><option value="60">60</option><option value="120" selected>120</option><option value="240">240</option></select></label><label class="check"><input id="prefTraffic" type="checkbox" checked><span>显示速率曲线</span></label><label class="check"><input id="prefTable" type="checkbox" checked><span>显示节点表</span></label></div>
+        </div>
+        <div class="card action-card"><div class="control-line"><div><strong>关于 EasyTier WebUI</strong><p>版本 v2.1.0 · 独立于 Android 面板的模块 WebUI</p></div><div class="action-row"><a class="btn link" href="https://github.com/fyhbauyg/easytier-webui" target="_blank" rel="noopener">项目仓库</a><a class="btn link" href="https://github.com/fyhbauyg/easytier-panel" target="_blank" rel="noopener">Android 面板</a></div></div></div>
       </section>
     </main>
 
