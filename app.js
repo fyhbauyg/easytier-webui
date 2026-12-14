@@ -9,7 +9,7 @@
   let latest = { node: null, peers: [], status: {}, routes: [], proxy: [], acl: null, connectors: [] };
   let activeDetail = 'local';
   const traffic = { last: null, history: [] };
-  const prefs = { interval: 3000, points: 120, traffic: true, table: true };
+  const prefs = { interval: 5000, points: 120, traffic: true, table: true };
   const DISPLAY_DEFS = [
     ['networkName','网络名称'],['runtimeStatus','运行状态'],['instanceId','实例/模式标识'],['hostAddress','主机地址'],['natGrade','NAT 等级'],['samplingBadge','累计流量摘要'],['uploadRate','上传速率'],['downloadRate','下载速率'],['trafficChart','速率曲线'],['nodeDetails','本机详情'],['vpnPortal','VPN 门户'],['eventLogs','运行日志入口'],['moduleControl','模块控制入口'],['nodeTable','节点表'],
     ['tableHostname','列 · 主机名'],['tableIpv4','列 · 虚拟 IPv4'],['tableRoute','列 · 路由'],['tableProtocol','列 · 协议'],['tableNat','列 · NAT'],['tableLatency','列 · 延迟'],['tableLossRate','列 · 丢包率'],['tableUpload','列 · 上传量'],['tableDownload','列 · 下载量']
@@ -143,7 +143,7 @@
     $('detailsGrid').innerHTML = rows.map(r => '<div class="detail"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(dash(r[1])) + '</div></div>').join('');
   }
   const codec = window.ETCodec;
-  const editor = { loaded:false, mode:null, raw:'', model:null, baseline:'', dirty:false, working:false };
+  const editor = { loaded:false, mode:null, raw:'', model:null, baseline:'', dirty:false, working:false, unlocked:false };
   const b64 = text => {
     const bytes = new TextEncoder().encode(text); let binary = '';
     for (let i = 0; i < bytes.length; i += 4096) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
@@ -191,22 +191,33 @@
         markDirty();
       });
     });
+    updateLockUi();
   }
   function currentText() { return editor.mode === 'command_args' ? codec.serializeArgs(editor.model) : codec.serializeToml(editor.model); }
   function markDirty() {
     editor.dirty = currentText() !== editor.baseline;
-    $('saveConfigBtn').disabled = !editor.dirty || editor.working;
-    $('feedback') || null;
+    updateLockUi();
     $('configFeedback').textContent = editor.dirty ? '有未保存修改，保存会备份为 .panel.bak 并重启核心。' : '当前配置与磁盘一致。';
     $('configFeedback').className = 'feedback ' + (editor.dirty ? 'warn' : '');
   }
   function loadEditor(mode, raw) {
     editor.mode = mode; editor.raw = raw; editor.model = mode === 'command_args' ? codec.parseArgs(raw) : codec.parseToml(raw);
     editor.baseline = mode === 'command_args' ? codec.serializeArgs(editor.model) : codec.serializeToml(editor.model);
-    editor.dirty = false; editor.loaded = true; renderEditor(); markDirty();
+    editor.dirty = false; editor.loaded = true; editor.unlocked = false; renderEditor(); markDirty();
+  }
+  function updateLockUi() {
+    if (!editor.mode) return;
+    const banner = $('editLockBanner'), active = editor.mode === 'command_args' ? 'command_args' : 'config.toml';
+    banner.className = 'lock-banner ' + (editor.unlocked ? 'unlocked' : 'locked');
+    $('editLockTitle').textContent = editor.unlocked ? '编辑模式已启用 · 点此锁定为只读' : '只读预览 · 编辑已锁定';
+    $('editLockText').textContent = editor.unlocked ? '当前仅可修改生效的 ' + active + '；另一份配置保持只读。' : '点按切换到编辑模式后才能修改当前生效的 ' + active + '。未切换模式时禁止编辑。';
+    $('configForm').querySelectorAll('input,textarea').forEach(el => { el.disabled = !editor.unlocked || editor.working; });
+    $('saveConfigBtn').disabled = !editor.unlocked || !editor.dirty || editor.working;
+    $('resetConfigBtn').disabled = !editor.unlocked || editor.working;
+    $('importConfigBtn').disabled = !editor.unlocked || editor.working;
   }
   async function saveConfig() {
-    if (!editor.loaded || editor.working) return;
+    if (!editor.loaded || editor.working || !editor.unlocked) return;
     const raw = currentText(), mode = editor.mode;
     if (mode === 'command_args') {
       if (!raw.trim().startsWith('--') || /[\x00-\x1f\x7f"'\\\\&;|`$<>]/.test(raw)) { $('configFeedback').textContent = '启动参数校验失败：仅允许安全 ASCII 字符，不能包含引号或 shell 元字符。'; $('configFeedback').className = 'feedback error'; return; }
@@ -314,7 +325,10 @@
     else { try { await navigator.clipboard.writeText(res.stdout); $('configFeedback').textContent = '当前 WebView 不支持直接下载，config.toml 原文已复制到剪贴板。'; } catch (e) { $('configFeedback').textContent = '当前 WebView 不支持下载或剪贴板导出。'; $('configFeedback').className = 'feedback error'; } }
   }
   $('exportConfigBtn').addEventListener('click', exportConfigFile);
-  $('importConfigBtn').addEventListener('click', () => $('importConfigFile').click());
+  $('importConfigBtn').addEventListener('click', () => { if (!editor.unlocked) { $('configFeedback').textContent = '请先点按只读状态条切换到编辑模式。'; $('configFeedback').className = 'feedback warn'; return; } $('importConfigFile').click(); });
+  function toggleEditLock() { if (!editor.mode || editor.working) return; if (editor.unlocked && editor.dirty) { $('configFeedback').textContent = '有未保存修改，请先保存或撤销后再锁定。'; $('configFeedback').className = 'feedback warn'; return; } editor.unlocked = !editor.unlocked; updateLockUi(); $('configFeedback').textContent = editor.unlocked ? '编辑模式已启用，仅可修改当前生效的 ' + editor.mode + '。' : '已恢复只读预览，所有配置输入已禁用。'; $('configFeedback').className = 'feedback'; }
+  $('editLockBanner').addEventListener('click', toggleEditLock);
+  $('editLockBanner').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleEditLock(); } });
   $('importConfigFile').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return;
     if (file.size > 262144) { $('configFeedback').textContent = '导入失败：文件超过 256 KiB。'; $('configFeedback').className = 'feedback error'; return; }
@@ -341,11 +355,19 @@
     try {
       if (!bridge) { $('bridgeError').classList.remove('hidden'); return; }
       const status = await readStatus();
-      const [nodeResult, peersResult, logsResult, statsResult, routesResult, proxyResult, aclResult, connResult] = await Promise.all([run(CLI + ' -o json node 2>/dev/null'), run(CLI + ' -o json peer 2>/dev/null'), run('tail -n 100 ' + MODULE + '/log.log 2>/dev/null'), run(CLI + ' -o json stats 2>/dev/null'), run(CLI + ' -o json route 2>/dev/null'), run(CLI + ' -o json proxy 2>/dev/null'), run(CLI + ' -o json acl 2>/dev/null'), run(CLI + ' -o json connector list 2>/dev/null')]);
-      const node = parseJson(nodeResult.stdout.trim(), {});
-      let peers = parseJson(peersResult.stdout.trim(), []); if (!Array.isArray(peers)) peers = [];
-      latest = { node, peers, status, routes: parseJson(routesResult.stdout.trim(), []), proxy: parseJson(proxyResult.stdout.trim(), []), acl: parseJson(aclResult.stdout.trim(), {}), connectors: parseJson(connResult.stdout.trim(), []) };
-      renderStatus(status, node, peers); renderPeers(peers, node); renderTraffic(parseJson(statsResult.stdout.trim(), [])); renderActiveDetail(); if ($('displayToggles').children.length) applyDisplay();
+      const bundle = 'echo @@NODE; ' + CLI + ' -o json node 2>/dev/null; echo; echo @@PEER; ' + CLI + ' -o json peer 2>/dev/null; echo; echo @@STATS; ' + CLI + ' -o json stats 2>/dev/null; echo; echo @@LOGS; tail -n 100 ' + MODULE + '/log.log 2>/dev/null';
+      const main = (await run(bundle)).stdout, parts = main.split(/^@@(NODE|PEER|STATS|LOGS)\s*$/m), sec = {};
+      for (let i = 1; i + 1 < parts.length; i += 2) sec[parts[i]] = parts[i + 1].trim();
+      const node = parseJson(sec.NODE || '', {});
+      let peers = parseJson(sec.PEER || '', []); if (!Array.isArray(peers)) peers = [];
+      let routes = latest.routes, proxy = latest.proxy, acl = latest.acl, connectors = latest.connectors;
+      if (activeDetail !== 'local') {
+        const extra = (await run('echo @@ROUTES; ' + CLI + ' -o json route 2>/dev/null; echo; echo @@PROXY; ' + CLI + ' -o json proxy 2>/dev/null; echo; echo @@ACL; ' + CLI + ' -o json acl 2>/dev/null; echo; echo @@CONN; ' + CLI + ' -o json connector list 2>/dev/null')).stdout;
+        const ep = extra.split(/^@@(ROUTES|PROXY|ACL|CONN)\s*$/m), es = {}; for (let i = 1; i + 1 < ep.length; i += 2) es[ep[i]] = ep[i + 1].trim();
+        routes = parseJson(es.ROUTES || '', []); proxy = parseJson(es.PROXY || '', []); acl = parseJson(es.ACL || '', {}); connectors = parseJson(es.CONN || '', []);
+      }
+      latest = { node, peers, status, routes, proxy, acl, connectors };
+      renderStatus(status, node, peers); renderPeers(peers, node); renderTraffic(parseJson(sec.STATS || '', [])); renderActiveDetail(); if ($('displayToggles').children.length) applyDisplay();
       const enabled = status.ENABLED !== '0';
       $('controlStateText').textContent = '当前：' + (enabled ? '已启用' : '已停用') + ' · 热点转发' + (status.HOTSPOT === '1' ? '已激活' : '已禁用');
       $('moduleToggleBtn').textContent = enabled ? '停用模块并断开网络' : '启用模块并恢复网络';
@@ -356,7 +378,7 @@
         const cfg = await run('cat ' + MODULE + '/config/' + modeFile + ' 2>/dev/null');
         if (cfg.stdout.length) loadEditor(modeFile, cfg.stdout);
       }
-      const logs = logsResult.stdout.trim();
+      const logs = (sec.LOGS || '').trim();
       $('logsHint').textContent = '末尾 ' + (logs ? logs.split('\n').length : 0) + ' 行 · 令牌与密钥已遮盖';
       $('logsView').textContent = redact(logs) || '暂无日志';
       $('updatedAt').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -419,7 +441,7 @@
     if (traffic.history.length > prefs.points) traffic.history.splice(0, traffic.history.length - prefs.points);
     drawTraffic(); savePrefs(); applyDisplay(); if (timer) { clearInterval(timer); timer = setInterval(refresh, prefs.interval); }
   }
-  try { const saved = JSON.parse(localStorage.getItem('et_webui_prefs') || 'null'); if (saved && typeof saved === 'object') Object.assign(prefs, saved); } catch (e) {}
+  try { const saved = JSON.parse(localStorage.getItem('et_webui_prefs') || 'null'); if (saved && typeof saved === 'object') { if (saved.version !== 2 && Number(saved.interval) === 3000) saved.interval = 5000; Object.assign(prefs, saved); } prefs.version = 2; } catch (e) {}
   prefs.interval = [1000,2000,3000,5000,10000].includes(Number(prefs.interval)) ? Number(prefs.interval) : 3000;
   prefs.points = [30,60,120,240].includes(Number(prefs.points)) ? Number(prefs.points) : 120;
   ['interval','points'].forEach(k => $('pref' + (k === 'interval' ? 'Interval' : 'Points')).addEventListener('change', e => { prefs[k] = Number(e.target.value); applyPrefs(); }));
