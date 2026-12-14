@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>EasyTier WebUI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div>
+          <h1>EasyTier <em>WebUI</em></h1>
+          <p>Magisk 模块本机控制台</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="statusPill" class="pill loading">读取中</span>
+        <button id="refreshBtn" class="icon-btn" type="button" aria-label="立即刷新" title="立即刷新">↻</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="bridgeError" class="banner error hidden">
+        未检测到 Root WebUI 桥接。请从 root 管理器的模块 WebUI 按钮打开本页面。
+      </section>
+
+      <section class="hero card">
+        <div class="hero-main">
+          <div class="eyebrow">虚拟网络</div>
+          <div id="networkName" class="network-name">—</div>
+          <div class="host-line">
+            <span id="hostname" class="hostname">等待读取节点信息…</span>
+            <span id="modeBadge" class="chip">—</span>
+          </div>
+        </div>
+        <div class="hero-ip">
+          <div class="eyebrow">本机虚拟地址</div>
+          <div id="virtualIp" class="mono big">—</div>
+        </div>
+      </section>
+
+      <section class="grid metrics">
+        <article class="card metric"><div class="eyebrow">运行状态</div><div id="coreState" class="metric-value">—</div><div id="coreDetail" class="metric-sub">—</div></article>
+        <article class="card metric"><div class="eyebrow">NAT 等级</div><div id="natType" class="metric-value accent">—</div><div id="publicIp" class="metric-sub mono">—</div></article>
+        <article class="card metric"><div class="eyebrow">在线节点</div><div id="peerCount" class="metric-value">—</div><div id="directCount" class="metric-sub">—</div></article>
+        <article class="card metric"><div class="eyebrow">模块版本</div><div id="moduleVersion" class="metric-value small-value">—</div><div id="coreVersion" class="metric-sub mono">—</div></article>
+      </section>
+
+      <nav class="tabs" aria-label="功能页">
+        <button class="tab active" type="button" data-tab="nodes">节点</button>
+        <button class="tab" type="button" data-tab="details">本机</button>
+        <button class="tab" type="button" data-tab="control">模块控制</button>
+        <button class="tab" type="button" data-tab="config">配置编辑</button>
+        <button class="tab" type="button" data-tab="logs">运行日志</button>
+      </nav>
+
+      <section id="tab-nodes" class="tab-panel active">
+        <div class="section-head"><div><h2>节点信息</h2><p id="nodesHint">延迟、丢包率、路由与 NAT 等级</p></div></div>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>主机名</th><th>虚拟 IPv4</th><th>路由</th><th>延迟</th><th>丢包率</th><th>协议</th><th>NAT</th><th>版本</th></tr></thead>
+            <tbody id="nodesBody"><tr><td colspan="8" class="empty">正在读取节点…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="tab-details" class="tab-panel">
+        <div class="section-head"><div><h2>本机详情</h2><p>来自 easytier-cli node 的只读信息</p></div></div>
+        <div id="detailsGrid" class="card details-grid"></div>
+      </section>
+
+      <section id="tab-config" class="tab-panel">
+        <div class="section-head"><div><h2>图形化配置</h2><p id="configHint">只编辑当前生效文件</p></div></div>
+        <div class="card action-card">
+          <div class="action-row">
+            <button id="saveConfigBtn" class="btn primary" type="button" disabled>保存并重启核心</button>
+            <button id="resetConfigBtn" class="btn" type="button">撤销未保存修改</button>
+            <button id="modeSwitchBtn" class="btn accent-outline" type="button">切换启动模式</button>
+          </div>
+          <div id="configFeedback" class="feedback">正在读取当前生效配置…</div>
+        </div>
+        <div id="configForm" class="form-grid"></div>
+      </section>
+
+      <section id="tab-logs" class="tab-panel">
+        <div class="section-head"><div><h2>模块运行日志</h2><p id="logsHint">末尾 100 行，令牌与密钥已遮盖</p></div></div>
+        <pre id="logsView" class="card code-view logs">正在读取日志…</pre>
+      </section>
+
+      <section id="tab-control" class="tab-panel">
+        <div class="section-head"><div><h2>模块与网络控制</h2><p>操作直接作用于本机 EasyTier Magisk 模块</p></div></div>
+        <div class="card action-card">
+          <div class="control-line"><div><strong>模块运行开关</strong><p id="controlStateText">—</p></div><div class="action-row"><button id="moduleToggleBtn" class="btn danger" type="button">停用模块并断开网络</button><button id="restartCoreBtn" class="btn" type="button">重启核心</button><button id="hotspotToggleBtn" class="btn" type="button">切换热点转发</button></div></div>
+          <div id="controlFeedback" class="feedback">停用会写入 Magisk disable 标志，由模块 watchdog 停止核心；启用后自动重连。</div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>EasyTier WebUI · 数据仅在本机 WebView 内处理</span>
+      <span id="updatedAt">尚未刷新</span>
+    </footer>
+  </div>
+  <script src="codec.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
