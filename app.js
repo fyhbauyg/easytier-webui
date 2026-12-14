@@ -10,6 +10,11 @@
   let activeDetail = 'local';
   const traffic = { last: null, history: [] };
   const prefs = { interval: 3000, points: 120, traffic: true, table: true };
+  const DISPLAY_DEFS = [
+    ['networkName','网络名称'],['runtimeStatus','运行状态'],['instanceId','实例/模式标识'],['hostAddress','主机地址'],['natGrade','NAT 等级'],['samplingBadge','累计流量摘要'],['uploadRate','上传速率'],['downloadRate','下载速率'],['trafficChart','速率曲线'],['nodeDetails','本机详情'],['vpnPortal','VPN 门户'],['eventLogs','运行日志入口'],['moduleControl','模块控制入口'],['nodeTable','节点表'],
+    ['tableHostname','列 · 主机名'],['tableIpv4','列 · 虚拟 IPv4'],['tableRoute','列 · 路由'],['tableProtocol','列 · 协议'],['tableNat','列 · NAT'],['tableLatency','列 · 延迟'],['tableLossRate','列 · 丢包率'],['tableUpload','列 · 上传量'],['tableDownload','列 · 下载量']
+  ];
+  const display = Object.fromEntries(DISPLAY_DEFS.map(d => [d[0], true]));
 
   let callbackSeq = 0;
   function run(cmd) {
@@ -101,7 +106,7 @@
   function renderPeers(peers, node) {
     const body = $('nodesBody');
     if (!peers.length) {
-      body.innerHTML = '<tr><td colspan="8" class="empty">暂无节点数据</td></tr>';
+      body.innerHTML = '<tr><td colspan="10" class="empty">暂无节点数据</td></tr>';
       $('nodesHint').textContent = 'easytier-cli peer 未返回节点';
       return;
     }
@@ -122,7 +127,8 @@
         '<td><span class="tag' + lossCls + '">' + esc(loss === '-' ? '—' : loss) + '</span></td>' +
         '<td class="mono">' + esc(dash(p.tunnel_proto)) + '</td>' +
         '<td>' + esc(dash(p.nat_type)) + '</td>' +
-        '<td class="mono" style="color:var(--muted)">' + esc(dash(p.version)) + '</td></tr>';
+        '<td class="mono" style="color:var(--muted)">' + esc(dash(p.version)) + '</td>' +
+        '<td class="mono">' + esc(dash(p.tx_bytes)) + '</td><td class="mono">' + esc(dash(p.rx_bytes)) + '</td></tr>';
     }).join('');
   }
   function renderDetails(node, status, peers) {
@@ -303,7 +309,7 @@
       const node = parseJson(nodeResult.stdout.trim(), {});
       let peers = parseJson(peersResult.stdout.trim(), []); if (!Array.isArray(peers)) peers = [];
       latest = { node, peers, status, routes: parseJson(routesResult.stdout.trim(), []), proxy: parseJson(proxyResult.stdout.trim(), []), acl: parseJson(aclResult.stdout.trim(), {}), connectors: parseJson(connResult.stdout.trim(), []) };
-      renderStatus(status, node, peers); renderPeers(peers, node); renderTraffic(parseJson(statsResult.stdout.trim(), [])); renderActiveDetail();
+      renderStatus(status, node, peers); renderPeers(peers, node); renderTraffic(parseJson(statsResult.stdout.trim(), [])); renderActiveDetail(); if ($('displayToggles').children.length) applyDisplay();
       const enabled = status.ENABLED !== '0';
       $('controlStateText').textContent = '当前：' + (enabled ? '已启用' : '已停用') + ' · 热点转发' + (status.HOTSPOT === '1' ? '已激活' : '已禁用');
       $('moduleToggleBtn').textContent = enabled ? '停用模块并断开网络' : '启用模块并恢复网络';
@@ -343,18 +349,36 @@
     setTimeout(() => $('copyLogsBtn').textContent = '复制日志', 1500);
   });
   function savePrefs() { try { localStorage.setItem('et_webui_prefs', JSON.stringify(prefs)); } catch (e) {} }
+  function setHidden(selector, show, closest) {
+    document.querySelectorAll(selector).forEach(el => { const node = closest ? el.closest(closest) : el; if (node) node.classList.toggle('hidden', !show); });
+  }
+  function applyDisplay() {
+    setHidden('#networkName', display.networkName); setHidden('#statusPill', display.runtimeStatus); setHidden('#modeBadge', display.instanceId); setHidden('.hero-ip', display.hostAddress); setHidden('#natType', display.natGrade, 'article'); setHidden('#rateSummary', display.samplingBadge); setHidden('.legend.up', display.uploadRate); setHidden('.legend.down', display.downloadRate); setHidden('.chart-wrap', display.trafficChart); setHidden('#detailsGrid', display.nodeDetails); setHidden('[data-tab="logs"], #tab-logs', display.eventLogs); setHidden('[data-tab="control"], #tab-control', display.moduleControl); setHidden('#tab-nodes .table-wrap', display.nodeTable);
+    const cols = { tableHostname:0, tableIpv4:1, tableRoute:2, tableLatency:3, tableLossRate:4, tableProtocol:5, tableNat:6, tableUpload:8, tableDownload:9 };
+    document.querySelectorAll('#tab-nodes thead th').forEach(th => { const entry = Object.entries(cols).find(v => v[1] === th.cellIndex); if (entry) th.classList.toggle('hidden', !display[entry[0]]); });
+    document.querySelectorAll('#nodesBody tr').forEach(tr => Object.entries(cols).forEach(([key, idx]) => { const td = tr.children[idx]; if (td && tr.children.length > 2) td.classList.toggle('hidden', !display[key]); }));
+    prefs.traffic = display.trafficChart; prefs.table = display.nodeTable; $('prefTraffic').checked = prefs.traffic; $('prefTable').checked = prefs.table;
+    try { localStorage.setItem('et_webui_display', JSON.stringify(display)); } catch (e) {}
+  }
+  function buildDisplayToggles() {
+    try { const saved = JSON.parse(localStorage.getItem('et_webui_display') || 'null'); if (saved) DISPLAY_DEFS.forEach(d => { if (typeof saved[d[0]] === 'boolean') display[d[0]] = saved[d[0]]; }); } catch (e) {}
+    $('displayToggles').innerHTML = DISPLAY_DEFS.map(d => '<label class="check"><input type="checkbox" data-display="' + d[0] + '"' + (display[d[0]] ? ' checked' : '') + '><span>' + esc(d[1]) + '</span></label>').join('');
+    $('displayToggles').querySelectorAll('input').forEach(el => el.addEventListener('change', () => { display[el.dataset.display] = el.checked; applyDisplay(); drawTraffic(); }));
+    applyDisplay();
+  }
   function applyPrefs() {
-    $('prefInterval').value = String(prefs.interval); $('prefPoints').value = String(prefs.points); $('prefTraffic').checked = prefs.traffic; $('prefTable').checked = prefs.table;
-    const tc = document.querySelector('.traffic-card'); if (tc) tc.classList.toggle('hidden', !prefs.traffic);
-    const nt = document.querySelector('#tab-nodes .table-wrap'); if (nt) nt.classList.toggle('hidden', !prefs.table);
+    $('prefInterval').value = String(prefs.interval); $('prefPoints').value = String(prefs.points);
+    $('prefTraffic').checked = display.trafficChart; $('prefTable').checked = display.nodeTable;
     if (traffic.history.length > prefs.points) traffic.history.splice(0, traffic.history.length - prefs.points);
-    drawTraffic(); savePrefs(); if (timer) { clearInterval(timer); timer = setInterval(refresh, prefs.interval); }
+    drawTraffic(); savePrefs(); applyDisplay(); if (timer) { clearInterval(timer); timer = setInterval(refresh, prefs.interval); }
   }
   try { const saved = JSON.parse(localStorage.getItem('et_webui_prefs') || 'null'); if (saved && typeof saved === 'object') Object.assign(prefs, saved); } catch (e) {}
   prefs.interval = [1000,2000,3000,5000,10000].includes(Number(prefs.interval)) ? Number(prefs.interval) : 3000;
   prefs.points = [30,60,120,240].includes(Number(prefs.points)) ? Number(prefs.points) : 120;
   ['interval','points'].forEach(k => $('pref' + (k === 'interval' ? 'Interval' : 'Points')).addEventListener('change', e => { prefs[k] = Number(e.target.value); applyPrefs(); }));
-  ['traffic','table'].forEach(k => $('pref' + (k === 'traffic' ? 'Traffic' : 'Table')).addEventListener('change', e => { prefs[k] = e.target.checked; applyPrefs(); }));
+  $('prefTraffic').addEventListener('change', e => { display.trafficChart = e.target.checked; applyDisplay(); drawTraffic(); });
+  $('prefTable').addEventListener('change', e => { display.nodeTable = e.target.checked; applyDisplay(); });
+  buildDisplayToggles();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { clearInterval(timer); timer = null; }
     else { refresh(); if (!timer) timer = setInterval(refresh, prefs.interval); }

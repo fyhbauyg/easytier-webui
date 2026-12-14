@@ -70,7 +70,7 @@
         <div class="section-head"><div><h2>节点信息</h2><p id="nodesHint">延迟、丢包率、路由与 NAT 等级</p></div></div>
         <div class="card table-wrap">
           <table>
-            <thead><tr><th>主机名</th><th>虚拟 IPv4</th><th>路由</th><th>延迟</th><th>丢包率</th><th>协议</th><th>NAT</th><th>版本</th></tr></thead>
+            <thead><tr><th>主机名</th><th>虚拟 IPv4</th><th>路由</th><th>延迟</th><th>丢包率</th><th>协议</th><th>NAT</th><th>版本</th><th>上传</th><th>下载</th></tr></thead>
             <tbody id="nodesBody"><tr><td colspan="8" class="empty">正在读取节点…</td></tr></tbody>
           </table>
         </div>
@@ -112,8 +112,9 @@
         <div class="card action-card">
           <div class="control-line"><div><strong>采样与显示</strong><p>仅保存在本机 WebView，不修改 APK 设置</p></div></div>
           <div class="prefs-row"><label>刷新间隔 <select id="prefInterval"><option value="1000">1 秒</option><option value="2000">2 秒</option><option value="3000" selected>3 秒</option><option value="5000">5 秒</option><option value="10000">10 秒</option></select></label><label>采样点 <select id="prefPoints"><option value="30">30</option><option value="60">60</option><option value="120" selected>120</option><option value="240">240</option></select></label><label class="check"><input id="prefTraffic" type="checkbox" checked><span>显示速率曲线</span></label><label class="check"><input id="prefTable" type="checkbox" checked><span>显示节点表</span></label></div>
+          <div id="displayToggles" class="fields toggle-grid"></div>
         </div>
-        <div class="card action-card"><div class="control-line"><div><strong>关于 EasyTier WebUI</strong><p>版本 v2.1.0 · 独立于 Android 面板的模块 WebUI</p></div><div class="action-row"><a class="btn link" href="https://github.com/fyhbauyg/easytier-webui" target="_blank" rel="noopener">项目仓库</a><a class="btn link" href="https://github.com/fyhbauyg/easytier-panel" target="_blank" rel="noopener">Android 面板</a></div></div></div>
+        <div class="card action-card"><div class="control-line"><div><strong>关于 EasyTier WebUI</strong><p>版本 v2.2.0 · 独立于 Android 面板的模块 WebUI</p></div><div class="action-row"><a class="btn link" href="https://github.com/fyhbauyg/easytier-webui" target="_blank" rel="noopener">项目仓库</a><a class="btn link" href="https://github.com/fyhbauyg/easytier-panel" target="_blank" rel="noopener">Android 面板</a></div></div></div>
       </section>
     </main>
 
