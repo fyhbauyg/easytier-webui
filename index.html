@@ -92,6 +92,9 @@
             <button id="saveConfigBtn" class="btn primary" type="button" disabled>保存并重启核心</button>
             <button id="resetConfigBtn" class="btn" type="button">撤销未保存修改</button>
             <button id="modeSwitchBtn" class="btn accent-outline" type="button">切换启动模式</button>
+            <button id="exportConfigBtn" class="btn" type="button">导出当前配置</button>
+            <button id="importConfigBtn" class="btn" type="button">导入当前配置</button>
+            <input id="importConfigFile" type="file" accept=".toml,.txt,.args,text/plain,application/toml" hidden>
           </div>
           <div id="configFeedback" class="feedback">正在读取当前生效配置…</div>
         </div>
@@ -99,7 +102,7 @@
       </section>
 
       <section id="tab-logs" class="tab-panel">
-        <div class="section-head"><div><h2>模块运行日志</h2><p id="logsHint">末尾 100 行，令牌与密钥已遮盖</p></div><button id="copyLogsBtn" class="btn" type="button">复制日志</button></div>
+        <div class="section-head"><div><h2>模块运行日志</h2><p id="logsHint">末尾 100 行，令牌与密钥已遮盖</p></div><div class="action-row"><button id="copyLogsBtn" class="btn" type="button">复制日志</button><button id="exportLogsBtn" class="btn" type="button">导出日志</button></div></div>
         <pre id="logsView" class="card code-view logs">正在读取日志…</pre>
       </section>
 

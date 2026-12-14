@@ -298,6 +298,41 @@
     else if (activeDetail === 'connectors') table.innerHTML = genericTable(latest.connectors);
     else { const a = latest.acl || {}; table.innerHTML = '<div style="padding:13px"><div class="eyebrow">ACL 规则</div>' + genericTable(a.rules || []) + '<div class="eyebrow" style="margin-top:15px">连接跟踪</div>' + genericTable(a.conn_track || []) + '</div>'; }
   }
+  function downloadText(name, text) {
+    try {
+      const blob = new Blob([text], { type: name.endsWith('.toml') ? 'application/toml' : 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return true;
+    } catch (e) { return false; }
+  }
+  async function exportConfigFile() {
+    if (!confirm('导出模块 config.toml 原文？\n文件可能含网络密钥或令牌，请妥善保管。')) return;
+    const res = await run('cat ' + MODULE + '/config/config.toml 2>/dev/null');
+    if (!res.stdout.length) { $('configFeedback').textContent = '导出失败：config.toml 不存在或不可读。'; $('configFeedback').className = 'feedback error'; return; }
+    const d = new Date(), p = n => String(n).padStart(2, '0'); const name = 'EasyTier-config-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.toml';
+    if (downloadText(name, res.stdout)) { $('configFeedback').textContent = '已生成导出文件 ' + name + '，长度 ' + new TextEncoder().encode(res.stdout).length + ' 字节。'; $('configFeedback').className = 'feedback ok'; }
+    else { try { await navigator.clipboard.writeText(res.stdout); $('configFeedback').textContent = '当前 WebView 不支持直接下载，config.toml 原文已复制到剪贴板。'; } catch (e) { $('configFeedback').textContent = '当前 WebView 不支持下载或剪贴板导出。'; $('configFeedback').className = 'feedback error'; } }
+  }
+  $('exportConfigBtn').addEventListener('click', exportConfigFile);
+  $('importConfigBtn').addEventListener('click', () => $('importConfigFile').click());
+  $('importConfigFile').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return;
+    if (file.size > 262144) { $('configFeedback').textContent = '导入失败：文件超过 256 KiB。'; $('configFeedback').className = 'feedback error'; return; }
+    let raw; try { raw = await file.text(); } catch (err) { $('configFeedback').textContent = '读取所选文件失败。'; $('configFeedback').className = 'feedback error'; return; }
+    if (!raw.trim() || raw.includes('\u0000')) { $('configFeedback').textContent = '导入失败：文件为空或包含 NUL。'; $('configFeedback').className = 'feedback error'; return; }
+    const activeArgs = (latest.status || {}).MODE === 'command_args';
+    if (!confirm('导入 ' + file.name + ' 到模块 config.toml？\n将校验并备份原文件为 config.toml.panel.bak。' + (activeArgs ? '\n当前 command_args 生效，导入不会重启或切换，切换后生效。' : ''))) return;
+    let parsed; try { parsed = codec.parseToml(raw); codec.serializeToml(parsed); } catch (err) { $('configFeedback').textContent = '导入失败：TOML 解析校验未通过。'; $('configFeedback').className = 'feedback error'; return; }
+    const b = b64(raw), cmd = 'T=' + MODULE + '/config/config.toml; [ -f "$T" ] || exit 4; umask 077; printf %s ' + "'" + b + "'" + ' | base64 -d > "$T.panel.tmp" && chown 0:0 "$T.panel.tmp" && chmod 0600 "$T.panel.tmp" && cp -p "$T" "$T.panel.bak" && chmod 0600 "$T.panel.bak" && mv -f "$T.panel.tmp" "$T" && sync && echo ET_SAVED';
+    const res = await run(cmd);
+    if (!res.stdout.includes('ET_SAVED')) { $('configFeedback').textContent = '导入保存失败：' + (res.stderr || '未知错误'); $('configFeedback').className = 'feedback error'; return; }
+    if (!activeArgs) { const s = latest.status || {}; if (Number(s.RUN) > 0) await run('kill -TERM ' + Number(s.RUN) + ' 2>/dev/null'); editor.loaded = false; }
+    $('configFeedback').textContent = activeArgs ? '已导入 config.toml 并备份；当前 command_args 生效，切换后使用新配置。' : '已导入 config.toml、备份并通知核心重启。'; $('configFeedback').className = 'feedback ok'; setTimeout(refresh, 1200);
+  });
+  $('exportLogsBtn').addEventListener('click', () => {
+    const text = $('logsView').textContent, d = new Date(), p = n => String(n).padStart(2, '0'); const name = 'EasyTier-logs-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.txt';
+    if (downloadText(name, text)) $('logsHint').textContent = '已生成脱敏日志文件 ' + name; else navigator.clipboard.writeText(text).then(() => $('logsHint').textContent = '当前 WebView 不支持下载，已复制脱敏日志到剪贴板。').catch(() => $('logsHint').textContent = '导出失败：WebView 不支持下载或剪贴板。');
+  });
   async function refresh() {
     if (busy) return;
     busy = true;
