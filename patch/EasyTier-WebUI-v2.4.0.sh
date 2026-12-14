@@ -1,6 +1,5 @@
 #!/system/bin/sh
 # EasyTier WebUI v2.4.0 self-extracting patch
-set -e
 MODDIR="${1:-/data/adb/modules/easytier_magisk}"
 [ -d "$MODDIR" ] || { echo "Module not found"; exit 1; }
 [ "$(id -u)" = 0 ] || { echo "Root required"; exit 1; }

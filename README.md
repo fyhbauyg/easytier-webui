@@ -4,10 +4,10 @@
 
 ## 安装
 
-下载 [patch/EasyTier-WebUI-v2.4.0.sh](patch/EasyTier-WebUI-v2.4.0.sh)，在 root 管理器终端或 adb root shell 执行：
+下载 [patch/et_webui_v240.sh](patch/et_webui_v240.sh)，在 root 管理器终端或 adb root shell 执行：
 
 ```sh
-su -c "sh /path/to/EasyTier-WebUI-v2.4.0.sh"
+su -c "sh /path/to/et_webui_v240.sh"
 ```
 
 脚本为自解压补丁包，会先备份已有 `webroot`，再安装到 `/data/adb/modules/easytier_magisk/webroot/` 并校验 SHA-256。安装后无需重启核心或设备，打开 root 管理器的 EasyTier_Magisk WebUI 按钮即可。
