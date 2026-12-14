@@ -334,6 +334,7 @@
     if (downloadText(name, text)) $('logsHint').textContent = '已生成脱敏日志文件 ' + name; else navigator.clipboard.writeText(text).then(() => $('logsHint').textContent = '当前 WebView 不支持下载，已复制脱敏日志到剪贴板。').catch(() => $('logsHint').textContent = '导出失败：WebView 不支持下载或剪贴板。');
   });
   async function refresh() {
+    // online update status is intentionally separate from local root polling
     if (busy) return;
     busy = true;
     $('refreshBtn').classList.add('spin');
@@ -366,6 +367,17 @@
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + btn.dataset.tab));
   }));
   $('refreshBtn').addEventListener('click', refresh);
+  $('checkWebuiUpdateBtn').addEventListener('click', async () => {
+    const el = $('webuiUpdateStatus'), cur = [2,4,0]; el.textContent = '正在连接 GitHub Releases…'; el.className = 'feedback';
+    try {
+      const res = await fetch('https://api.github.com/repos/fyhbauyg/easytier-webui/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+      if (!res.ok) throw new Error(res.status === 404 ? '仓库尚未发布 Release' : 'HTTP ' + res.status);
+      const j = await res.json(), latest = String(j.tag_name || '').replace(/^v/i, '').split(/[.+-]/).map(x => parseInt(x, 10) || 0);
+      let newer = false; for (let i = 0; i < Math.max(cur.length, latest.length); i++) { const a = latest[i] || 0, b = cur[i] || 0; if (a !== b) { newer = a > b; break; } }
+      if (newer) { el.innerHTML = '发现新版本 <b>v' + esc(latest.join('.')) + '</b> · <a href="' + esc(j.html_url || 'https://github.com/fyhbauyg/easytier-webui/releases') + '" target="_blank" rel="noopener">前往下载新的 sh 补丁包</a>'; el.className = 'feedback warn'; }
+      else { el.textContent = '已是最新版本 v' + cur.join('.') + '。'; el.className = 'feedback ok'; }
+    } catch (e) { el.textContent = '检查更新失败：' + (e && e.message ? e.message : '无法连接 GitHub') + '，可前往发布页手动下载。'; el.className = 'feedback error'; }
+  });
   $('saveConfigBtn').addEventListener('click', saveConfig);
   $('resetConfigBtn').addEventListener('click', () => { if (editor.loaded && (!editor.dirty || confirm('撤销未保存修改？'))) loadEditor(editor.mode, editor.raw); });
   $('modeSwitchBtn').addEventListener('click', switchMode);
