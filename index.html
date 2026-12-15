@@ -19,6 +19,7 @@
       </div>
       <div class="top-actions">
         <span id="statusPill" class="pill loading">读取中</span>
+        <button id="quickRestartBtn" class="btn top-restart" type="button" title="重启 EasyTier 核心">重启</button>
         <button id="refreshBtn" class="icon-btn" type="button" aria-label="立即刷新" title="立即刷新">↻</button>
       </div>
     </header>
@@ -118,7 +119,7 @@
           <div class="prefs-row"><label>刷新间隔 <select id="prefInterval"><option value="1000">1 秒</option><option value="2000">2 秒</option><option value="3000" selected>3 秒</option><option value="5000">5 秒</option><option value="10000">10 秒</option></select></label><label>采样点 <select id="prefPoints"><option value="30">30</option><option value="60">60</option><option value="120" selected>120</option><option value="240">240</option></select></label><label class="check"><input id="prefTraffic" type="checkbox" checked><span>显示速率曲线</span></label><label class="check"><input id="prefTable" type="checkbox" checked><span>显示节点表</span></label></div>
           <div id="displayToggles" class="fields toggle-grid"></div>
         </div>
-        <div class="card action-card"><div class="control-line"><div><strong>关于 EasyTier WebUI</strong><p>版本 v2.5.0 · 独立于 Android 面板的模块 WebUI</p></div><div class="action-row"><button id="checkWebuiUpdateBtn" class="btn primary" type="button">检查更新</button><a class="btn link" href="https://github.com/fyhbauyg/easytier-webui/releases" target="_blank" rel="noopener">发布页</a><a class="btn link" href="https://github.com/fyhbauyg/easytier-webui" target="_blank" rel="noopener">项目仓库</a><a class="btn link" href="https://github.com/fyhbauyg/easytier-panel" target="_blank" rel="noopener">Android 面板</a></div></div><div id="webuiUpdateStatus" class="feedback">通过 GitHub Releases 检查 WebUI 更新，当前版本 v2.5.0。</div></div>
+        <div class="card action-card"><div class="control-line"><div><strong>关于 EasyTier WebUI</strong><p>版本 v2.6.0 · 独立于 Android 面板的模块 WebUI</p></div><div class="action-row"><button id="checkWebuiUpdateBtn" class="btn primary" type="button">检查更新</button><a class="btn link" href="https://github.com/fyhbauyg/easytier-webui/releases" target="_blank" rel="noopener">发布页</a><a class="btn link" href="https://github.com/fyhbauyg/easytier-webui" target="_blank" rel="noopener">项目仓库</a><a class="btn link" href="https://github.com/fyhbauyg/easytier-panel" target="_blank" rel="noopener">Android 面板</a></div></div><div id="webuiUpdateStatus" class="feedback">通过 GitHub Releases 检查 WebUI 更新，当前版本 v2.6.0。</div></div>
       </section>
     </main>
 
@@ -126,6 +127,13 @@
       <span>EasyTier WebUI · 数据仅在本机 WebView 内处理</span>
       <span id="updatedAt">尚未刷新</span>
     </footer>
+  </div>
+  <div id="restartDialog" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="restartDialogTitle">
+    <div class="card restart-dialog">
+      <h3 id="restartDialogTitle">重启 EasyTier 核心？</h3>
+      <p>将向 easytier-core 发送 SIGTERM，由模块 watchdog 拉起新进程。重启期间网络会短暂中断，模块保持启用，配置文件不会修改。</p>
+      <div class="action-row dialog-actions"><button id="restartCancelBtn" class="btn" type="button">取消</button><button id="restartConfirmBtn" class="btn primary" type="button">确认重启</button></div>
+    </div>
   </div>
   <script src="codec.js"></script>
   <script src="app.js"></script>

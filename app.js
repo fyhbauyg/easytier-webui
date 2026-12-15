@@ -241,6 +241,38 @@
     if (Number((latest.status || {}).RUN) > 0) await run('kill -TERM ' + Number(latest.status.RUN) + ' 2>/dev/null');
     editor.loaded = false; $('configFeedback').textContent = '已切换启动模式并通知重启，正在重新读取…'; $('configFeedback').className = 'feedback ok'; setTimeout(refresh, 1200);
   }
+  function confirmRestartCore() {
+    return new Promise(resolve => {
+      const dlg = $('restartDialog');
+      const done = value => { dlg.classList.add('hidden'); $('restartCancelBtn').removeEventListener('click', cancel); $('restartConfirmBtn').removeEventListener('click', ok); resolve(value); };
+      const cancel = () => done(false), ok = () => done(true);
+      $('restartCancelBtn').addEventListener('click', cancel); $('restartConfirmBtn').addEventListener('click', ok);
+      dlg.classList.remove('hidden');
+    });
+  }
+  async function restartCoreFromUi() {
+    if (editor.working) return;
+    if (!(await confirmRestartCore())) return;
+    const btn = $('quickRestartBtn'), oldText = btn.textContent, fb = $('controlFeedback');
+    editor.working = true; btn.disabled = true; btn.textContent = '重启中…'; $('restartCoreBtn').disabled = true;
+    fb.textContent = '正在重启 easytier-core，等待新的核心 PID…'; fb.className = 'feedback';
+    try {
+      const res = await run('P=$(/system/bin/pidof easytier-core 2>/dev/null); if [ -z "$P" ]; then echo ET_NO_CORE; exit 0; fi; echo ET_OLD=$P; kill -TERM $P; sync; echo ET_RESTART_SENT');
+      const oldMatch = res.stdout.match(/ET_OLD=(\d+)/);
+      if (!oldMatch) { fb.textContent = '重启失败：easytier-core 当前未运行'; fb.className = 'feedback error'; return; }
+      const oldPid = Number(oldMatch[1]); let newPid = null;
+      for (let i = 0; i < 30; i++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const poll = await run('/system/bin/pidof easytier-core 2>/dev/null');
+        const match = poll.stdout.match(/\d+/);
+        if (match && Number(match[0]) !== oldPid) { newPid = Number(match[0]); break; }
+      }
+      if (newPid) { fb.textContent = '核心已重启 · 旧 PID ' + oldPid + ' → 新 PID ' + newPid; fb.className = 'feedback ok'; try { if (ksu.toast) ksu.toast('核心已重启 · PID ' + newPid); } catch (e) {} }
+      else { fb.textContent = '已发送重启信号，但未在 15 秒内确认新的核心 PID，请手动刷新查看'; fb.className = 'feedback warn'; }
+    } finally {
+      editor.working = false; btn.disabled = false; btn.textContent = oldText; $('restartCoreBtn').disabled = false; updateLockUi(); setTimeout(refresh, 800);
+    }
+  }
   async function moduleAction(kind) {
     if (editor.working) return;
     const fb = $('controlFeedback'), m = MODULE, running = Number((latest.status || {}).RUN) > 0;
@@ -404,7 +436,8 @@
   $('resetConfigBtn').addEventListener('click', () => { if (editor.loaded && (!editor.dirty || confirm('撤销未保存修改？'))) loadEditor(editor.mode, editor.raw); });
   $('modeSwitchBtn').addEventListener('click', switchMode);
   $('moduleToggleBtn').addEventListener('click', () => moduleAction('toggle'));
-  $('restartCoreBtn').addEventListener('click', () => moduleAction('restart'));
+  $('restartCoreBtn').addEventListener('click', restartCoreFromUi);
+  $('quickRestartBtn').addEventListener('click', restartCoreFromUi);
   $('hotspotToggleBtn').addEventListener('click', () => moduleAction('hotspot'));
   document.querySelectorAll('.subtab').forEach(btn => btn.addEventListener('click', () => {
     activeDetail = btn.dataset.detail;
