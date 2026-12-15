@@ -484,23 +484,20 @@
       $('webuiUpdateStatus').innerHTML = '已下载 <b>v' + esc(downloadedUpdate.version) + '</b> 的 sh 补丁，等待确认执行。'; $('webuiUpdateStatus').className = 'feedback ok'; updateMessage('脚本预览为下载到的原始文本。执行会先备份旧 webroot，再安装新版本。', '');
       $('updatePanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { updateMessage('下载或校验失败：' + (e && e.message ? e.message : '未知错误'), 'error'); $('updatePanel').classList.remove('hidden'); $('executeUpdateBtn').disabled = true; }
-  }  $('cancelUpdateBtn').addEventListener('click', () => { if ($('executeUpdateBtn').disabled && downloadedUpdate) { updateMessage('正在执行更新，请等待完成。', 'warn'); return; } pendingUpdate = null; downloadedUpdate = null; $('updatePanel').classList.add('hidden'); $('updateResult').classList.add('hidden'); $('downloadUpdateBtn').classList.add('hidden'); $('executeUpdateBtn').disabled = true; $('executeUpdateBtn').textContent = '执行更新'; $('webuiUpdateStatus').textContent = '已取消本次更新，当前版本 v' + WEBUI_VERSION.join('.') + '。'; $('webuiUpdateStatus').className = 'feedback'; });
+  }  $('cancelUpdateBtn').addEventListener('click', () => { if ($('executeUpdateBtn').disabled && downloadedUpdate) { updateMessage('正在执行更新，请等待完成。', 'warn'); return; } pendingUpdate = null; downloadedUpdate = null; $('updatePanel').classList.add('hidden'); $('updateResult').classList.add('hidden'); $('downloadUpdateBtn').classList.add('hidden'); $('executeUpdateBtn').disabled = true; $('executeUpdateBtn').textContent = '执行更新'; $('webuiUpdateStatus').textContent = '已取消本次更新，当前版本 v' + WEBUI_VERSION.join('.') + '。'; $('webuiUpdateStatus').className = 'feedback'; run('rm -f /data/local/tmp/et_webui_update_download.sh'); });
   $('executeUpdateBtn').addEventListener('click', async () => {
     const data = downloadedUpdate; if (!data) return;
-    const btn = $('executeUpdateBtn'), cancel = $('cancelUpdateBtn'), tmp = '/data/local/tmp/et_webui_update.sh';
-    btn.disabled = true; cancel.disabled = true; btn.textContent = '正在执行…'; $('updateResult').classList.add('hidden'); updateMessage('正在写入临时补丁并执行 root 安装…', '');
+    const btn = $('executeUpdateBtn'), cancel = $('cancelUpdateBtn'), tmp = data.tempPath;
+    if (tmp !== '/data/local/tmp/et_webui_update_download.sh') return;
+    btn.disabled = true; cancel.disabled = true; btn.textContent = '正在执行…'; $('updateResult').classList.add('hidden'); updateMessage('正在执行已校验的 sh 补丁，等待 root 安装结果…', 'warn');
     try {
-      const encoded = b64(data.text); let first = await run("umask 077; : > " + tmp + " && chmod 600 " + tmp);
-      if (first.errno !== 0) throw new Error('无法创建临时脚本：' + (first.stderr || first.stdout || 'errno ' + first.errno));
-      for (let i = 0, part = 0; i < encoded.length; i += 12000, part++) { updateMessage('正在写入补丁 ' + Math.min(i + 12000, encoded.length) + ' / ' + encoded.length + ' 字节…', ''); const w = await run("printf '%s' '" + encoded.slice(i, i + 12000) + "' | base64 -d >> " + tmp); if (w.errno !== 0) throw new Error('写入第 ' + (part + 1) + ' 块失败：' + (w.stderr || w.stdout || 'errno ' + w.errno)); }
-      updateMessage('补丁写入完成，正在执行并等待脚本返回…', 'warn'); btn.textContent = '更新中…';
       const result = await run('/system/bin/sh ' + tmp + '; RC=$?; rm -f ' + tmp + '; echo ET_UPDATE_RC=$RC');
       const code = Number((result.stdout.match(/ET_UPDATE_RC=(\d+)/) || [])[1]); const output = result.stdout.replace(/\n?ET_UPDATE_RC=\d+\s*$/, '').trim();
       $('updateOutput').textContent = output || '(脚本没有标准输出)'; $('updateResult').classList.remove('hidden');
       if (code !== 0) throw new Error('补丁脚本退出码 ' + (Number.isFinite(code) ? code : '未知') + (result.stderr ? ' · ' + result.stderr.trim() : ''));
       updateMessage('更新成功，正在重新加载 WebUI v' + data.version + '…', 'ok'); btn.textContent = '更新成功';
       try { localStorage.setItem('et_webui_last_update', JSON.stringify({ version: data.version, at: Date.now() })); } catch (e) {}
-      setTimeout(() => location.reload(), 1800);
+      setTimeout(() => location.reload(), 2500);
     } catch (e) { updateMessage('更新失败：' + (e && e.message ? e.message : '未知错误'), 'error'); btn.disabled = false; cancel.disabled = false; btn.textContent = '重试执行更新'; }
   });  $('saveConfigBtn').addEventListener('click', saveConfig);
   $('resetConfigBtn').addEventListener('click', () => { if (editor.loaded && (!editor.dirty || confirm('撤销未保存修改？'))) loadEditor(editor.mode, editor.raw); });
