@@ -2,6 +2,14 @@
 
 给 EasyTier Magisk 模块用的 root 管理器 WebUI。纯原生 HTML/CSS/JavaScript，从 root 管理器的模块 WebUI 入口打开，无服务器、无端口、无开机常驻进程、无外部依赖。
 
+## v2.7.0 在线更新流程
+
+1. “检查更新”请求 GitHub Releases 最新版本并按语义版本比较。
+2. 发现新版本后弹出页面内对话框，询问是否下载更新补丁。
+3. 确认后用设备 root 的 curl 下载该 Release 对应的 sh 补丁到临时文件；核对文件大小和 GitHub 返回的 SHA-256，并验证脚本头与自解压结构。
+4. 在页面中完整展示下载到的 sh 文本，此时尚未执行。
+5. 用户点击“执行更新”后以 root 运行补丁；补丁先备份旧 webroot，再原子替换。页面显示执行输出，成功后重新加载新版本；取消会清理临时脚本。
+
 ## 安装
 
 下载 [patch/et_webui_v250.sh](patch/et_webui_v250.sh)，在 root 管理器终端或 adb root shell 执行：

@@ -421,18 +421,88 @@
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + btn.dataset.tab));
   }));
   $('refreshBtn').addEventListener('click', refresh);
+  const WEBUI_VERSION = [2, 7, 0];
+  let pendingUpdate = null, downloadedUpdate = null;
+  function updateMessage(text, cls) { const p = $('updateProgress'); p.textContent = text; p.className = 'feedback ' + (cls || ''); }
+  function askDownloadUpdate(version) {
+    return new Promise(resolve => {
+      const dlg = $('updateConfirmDialog');
+      $('updateConfirmTitle').textContent = '发现新版本 v' + version;
+      $('updateConfirmText').textContent = '是否下载更新补丁？下载完成后会展示 sh 文件内容，由你确认后再执行更新。';
+      const done = value => { dlg.classList.add('hidden'); $('updateAcceptBtn').removeEventListener('click', yes); $('updateDeclineBtn').removeEventListener('click', no); resolve(value); };
+      const yes = () => done(true), no = () => done(false);
+      $('updateAcceptBtn').addEventListener('click', yes); $('updateDeclineBtn').addEventListener('click', no);
+      dlg.classList.remove('hidden');
+    });
+  }
   $('checkWebuiUpdateBtn').addEventListener('click', async () => {
-    const el = $('webuiUpdateStatus'), cur = [2,4,0]; el.textContent = '正在连接 GitHub Releases…'; el.className = 'feedback';
+    const el = $('webuiUpdateStatus'), cur = WEBUI_VERSION, btn = $('checkWebuiUpdateBtn');
+    pendingUpdate = null; downloadedUpdate = null; $('downloadUpdateBtn').classList.add('hidden'); $('updatePanel').classList.add('hidden'); $('updateResult').classList.add('hidden'); $('executeUpdateBtn').disabled = true;
+    el.textContent = '正在连接 GitHub Releases…'; el.className = 'feedback'; btn.disabled = true;
     try {
-      const res = await fetch('https://api.github.com/repos/fyhbauyg/easytier-webui/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+      const res = await fetch('https://api.github.com/repos/fyhbauyg/easytier-webui/releases/latest', { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
       if (!res.ok) throw new Error(res.status === 404 ? '仓库尚未发布 Release' : 'HTTP ' + res.status);
-      const j = await res.json(), latest = String(j.tag_name || '').replace(/^v/i, '').split(/[.+-]/).map(x => parseInt(x, 10) || 0);
+      const j = await res.json(), tag = String(j.tag_name || '').replace(/^v/i, ''), latest = tag.split(/[.+-]/).map(x => parseInt(x, 10) || 0);
       let newer = false; for (let i = 0; i < Math.max(cur.length, latest.length); i++) { const a = latest[i] || 0, b = cur[i] || 0; if (a !== b) { newer = a > b; break; } }
-      if (newer) { el.innerHTML = '发现新版本 <b>v' + esc(latest.join('.')) + '</b> · <a href="' + esc(j.html_url || 'https://github.com/fyhbauyg/easytier-webui/releases') + '" target="_blank" rel="noopener">前往下载新的 sh 补丁包</a>'; el.className = 'feedback warn'; }
-      else { el.textContent = '已是最新版本 v' + cur.join('.') + '。'; el.className = 'feedback ok'; }
+      if (newer) {
+        pendingUpdate = { version: tag, release: j };
+        el.innerHTML = '检测到新版本 <b>v' + esc(tag) + '</b>，当前 v' + cur.join('.') + '。'; el.className = 'feedback warn';
+        const accepted = await askDownloadUpdate(tag);
+        if (!accepted) { pendingUpdate = null; el.textContent = '发现新版本 v' + tag + '，已选择暂不下载。'; el.className = 'feedback'; return; }
+        el.textContent = '正在下载 v' + tag + ' 的 sh 更新补丁…'; el.className = 'feedback warn';
+        await downloadPendingUpdate();
+      } else { el.textContent = '已是最新版本 v' + cur.join('.') + '。'; el.className = 'feedback ok'; }
     } catch (e) { el.textContent = '检查更新失败：' + (e && e.message ? e.message : '无法连接 GitHub') + '，可前往发布页手动下载。'; el.className = 'feedback error'; }
+    finally { btn.disabled = false; }
   });
-  $('saveConfigBtn').addEventListener('click', saveConfig);
+  async function downloadPendingUpdate() {
+    const tmp = '/data/local/tmp/et_webui_update_download.sh';
+    try {
+      const rel = pendingUpdate.release, assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const asset = assets.find(a => /^[A-Za-z0-9._-]+\.sh$/i.test(a.name || ''));
+      if (!asset) throw new Error('该 Release 没有可用的 sh 补丁资产');
+      const rawTag = String(rel.tag_name || ('v' + pendingUpdate.version));
+      if (!/^[A-Za-z0-9._-]+$/.test(rawTag)) throw new Error('Release 标签格式无效');
+      const rawUrl = 'https://raw.githubusercontent.com/fyhbauyg/easytier-webui/' + encodeURIComponent(rawTag) + '/patch/' + encodeURIComponent(asset.name);
+      updateMessage('正在通过 root 下载 ' + asset.name + '…', '');
+      const dl = await run("rm -f " + tmp + "; curl -fL --connect-timeout 10 --max-time 30 -sS -o " + tmp + " '" + rawUrl + "'; echo ET_CURL_RC=$?");
+      const rc = Number((dl.stdout.match(/ET_CURL_RC=(\d+)/) || [])[1]);
+      if (rc !== 0) throw new Error('下载失败，curl 退出码 ' + (Number.isFinite(rc) ? rc : '未知') + (dl.stderr ? ' · ' + dl.stderr.trim() : ''));
+      const sz = parseInt((await run('/data/adb/magisk/busybox stat -c %s ' + tmp + ' 2>/dev/null || wc -c < ' + tmp)).stdout.trim(), 10);
+      if (!Number.isFinite(sz) || sz < 1024 || sz > 2 * 1024 * 1024) throw new Error('补丁文件大小超出安全范围');
+      if (asset.size && sz !== asset.size) throw new Error('下载大小 ' + sz + ' 与 Release 元数据 ' + asset.size + ' 不一致');
+      if (asset.digest && asset.digest.startsWith('sha256:')) {
+        const got = (await run('sha256sum ' + tmp)).stdout.trim().split(/\s+/)[0].toLowerCase();
+        if (got !== asset.digest.slice(7).toLowerCase()) throw new Error('SHA-256 校验不一致，已拒绝该文件');
+      }
+      const read = await run('cat ' + tmp), text = read.stdout;
+      if (!text.startsWith('#!/system/bin/sh') || !text.includes('EasyTier WebUI v') || !text.includes('MODDIR=') || !text.includes('base64 -d')) throw new Error('下载内容不是有效的 EasyTier WebUI sh 补丁');
+      downloadedUpdate = { version: pendingUpdate.version, name: asset.name, size: sz, text, digest: asset.digest || '', tempPath: tmp };
+      $('updateTitle').textContent = 'EasyTier WebUI v' + downloadedUpdate.version + ' · ' + asset.name;
+      $('updateMeta').textContent = '已下载 ' + sz + ' 字节' + (asset.digest ? ' · SHA-256 校验通过' : '') + '。请检查脚本内容后点“执行更新”。';
+      $('updateScriptView').textContent = text; $('updateResult').classList.add('hidden'); $('updatePanel').classList.remove('hidden'); $('executeUpdateBtn').disabled = false; $('executeUpdateBtn').textContent = '执行更新'; $('cancelUpdateBtn').disabled = false;
+      $('webuiUpdateStatus').innerHTML = '已下载 <b>v' + esc(downloadedUpdate.version) + '</b> 的 sh 补丁，等待确认执行。'; $('webuiUpdateStatus').className = 'feedback ok'; updateMessage('脚本预览为下载到的原始文本。执行会先备份旧 webroot，再安装新版本。', '');
+      $('updatePanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) { updateMessage('下载或校验失败：' + (e && e.message ? e.message : '未知错误'), 'error'); $('updatePanel').classList.remove('hidden'); $('executeUpdateBtn').disabled = true; }
+  }  $('cancelUpdateBtn').addEventListener('click', () => { if ($('executeUpdateBtn').disabled && downloadedUpdate) { updateMessage('正在执行更新，请等待完成。', 'warn'); return; } pendingUpdate = null; downloadedUpdate = null; $('updatePanel').classList.add('hidden'); $('updateResult').classList.add('hidden'); $('downloadUpdateBtn').classList.add('hidden'); $('executeUpdateBtn').disabled = true; $('executeUpdateBtn').textContent = '执行更新'; $('webuiUpdateStatus').textContent = '已取消本次更新，当前版本 v' + WEBUI_VERSION.join('.') + '。'; $('webuiUpdateStatus').className = 'feedback'; });
+  $('executeUpdateBtn').addEventListener('click', async () => {
+    const data = downloadedUpdate; if (!data) return;
+    const btn = $('executeUpdateBtn'), cancel = $('cancelUpdateBtn'), tmp = '/data/local/tmp/et_webui_update.sh';
+    btn.disabled = true; cancel.disabled = true; btn.textContent = '正在执行…'; $('updateResult').classList.add('hidden'); updateMessage('正在写入临时补丁并执行 root 安装…', '');
+    try {
+      const encoded = b64(data.text); let first = await run("umask 077; : > " + tmp + " && chmod 600 " + tmp);
+      if (first.errno !== 0) throw new Error('无法创建临时脚本：' + (first.stderr || first.stdout || 'errno ' + first.errno));
+      for (let i = 0, part = 0; i < encoded.length; i += 12000, part++) { updateMessage('正在写入补丁 ' + Math.min(i + 12000, encoded.length) + ' / ' + encoded.length + ' 字节…', ''); const w = await run("printf '%s' '" + encoded.slice(i, i + 12000) + "' | base64 -d >> " + tmp); if (w.errno !== 0) throw new Error('写入第 ' + (part + 1) + ' 块失败：' + (w.stderr || w.stdout || 'errno ' + w.errno)); }
+      updateMessage('补丁写入完成，正在执行并等待脚本返回…', 'warn'); btn.textContent = '更新中…';
+      const result = await run('/system/bin/sh ' + tmp + '; RC=$?; rm -f ' + tmp + '; echo ET_UPDATE_RC=$RC');
+      const code = Number((result.stdout.match(/ET_UPDATE_RC=(\d+)/) || [])[1]); const output = result.stdout.replace(/\n?ET_UPDATE_RC=\d+\s*$/, '').trim();
+      $('updateOutput').textContent = output || '(脚本没有标准输出)'; $('updateResult').classList.remove('hidden');
+      if (code !== 0) throw new Error('补丁脚本退出码 ' + (Number.isFinite(code) ? code : '未知') + (result.stderr ? ' · ' + result.stderr.trim() : ''));
+      updateMessage('更新成功，正在重新加载 WebUI v' + data.version + '…', 'ok'); btn.textContent = '更新成功';
+      try { localStorage.setItem('et_webui_last_update', JSON.stringify({ version: data.version, at: Date.now() })); } catch (e) {}
+      setTimeout(() => location.reload(), 1800);
+    } catch (e) { updateMessage('更新失败：' + (e && e.message ? e.message : '未知错误'), 'error'); btn.disabled = false; cancel.disabled = false; btn.textContent = '重试执行更新'; }
+  });  $('saveConfigBtn').addEventListener('click', saveConfig);
   $('resetConfigBtn').addEventListener('click', () => { if (editor.loaded && (!editor.dirty || confirm('撤销未保存修改？'))) loadEditor(editor.mode, editor.raw); });
   $('modeSwitchBtn').addEventListener('click', switchMode);
   $('moduleToggleBtn').addEventListener('click', () => moduleAction('toggle'));
